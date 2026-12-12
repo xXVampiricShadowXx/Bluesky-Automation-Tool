@@ -1,7 +1,12 @@
-name: Suggest a news source
-description: Propose a public-media or non-profit feed for the starter pack
-labels: [source-suggestion]
+name: Suggest a source for the optional world news list
+description: Propose a free English-language world news feed for the bundled examples
+labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        You can already add a public RSS or Atom feed on any topic in **RSS & Atom**.
+        This form is for the optional world news list. Please share only public URLs without access tokens.
   - type: input
     id: name
     attributes:

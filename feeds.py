@@ -258,7 +258,7 @@ def canonical_story_key(url: str) -> str:
     query = urllib.parse.urlencode(query_pairs, doseq=True)
 
     # Scheme, www, fragments, trailing slashes, query order, and common tracking
-    # parameters do not make a distinct story for this bot's duplicate guard.
+    # parameters do not make a feed item distinct for duplicate detection.
     return urllib.parse.urlunsplit(("https", hostname, path, query, ""))
 
 

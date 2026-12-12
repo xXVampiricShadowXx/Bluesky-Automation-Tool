@@ -8,8 +8,8 @@ from pathlib import Path
 
 from dotenv import dotenv_values, set_key
 
-VERSION = "1.3.0"
-REPO_URL = "https://github.com/xXVampiricShadowXx/bsky-news-feed-bot"
+VERSION = "1.3.1"
+REPO_URL = "https://github.com/xXVampiricShadowXx/Bluesky-Automation-Tool"
 USER_AGENT = f"BlueskyAutomationTool/{VERSION} (+{REPO_URL})"
 DEFAULT_BOT_NAME = "Bluesky Automation Tool"
 

@@ -1,8 +1,8 @@
 """Outbound HTTP that can only reach public internet addresses (SSRF guard).
 
 Every connection re-resolves the hostname and refuses loopback, private, link-local
-and other non-global addresses, including after redirects, so a feed or article URL
-can never be used to probe the machine or LAN the bot runs on.
+and other non-global addresses, including after redirects, to keep feed and
+link preview requests off the local network.
 """
 
 from __future__ import annotations

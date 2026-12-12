@@ -21,6 +21,7 @@ PYTHON_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb3
 # local history, uploaded logos, logs and other work stay on the build machine.
 APP_FILES = (
     ".env.example", "LICENSE", "README.md", "SECURITY.md", "CONTRIBUTING.md", "requirements.txt",
+    "docs/workflows.md", "docs/setup.md",
     "app.py", "automation.py", "config.py", "db.py", "feeds.py", "logos.py",
     "netsafe.py", "outbox.py", "post_text.py", "publisher.py", "similarity.py",
     "starter.py", "starter_sources.json", "topics.py", "worker.py",
@@ -47,21 +48,29 @@ if errorlevel 1 pause
 """
 GUIDE = """Bluesky Automation Tool for Windows x64
 
+Upgrading? Stop the old copy first. Back up your .env file and entire
+instance folder or custom data directory. See docs/setup.md before starting.
+
 1. Extract the entire ZIP to a writable folder on your PC.
 2. Double-click Start.cmd and keep the window open. If your browser stays
    closed, open the dashboard address shown in that window.
-3. Try Compose to save a draft, or RSS & Atom to preview a public feed.
-   Both work without a Bluesky account.
-4. When you are ready, use Connect account on Overview with a Bluesky app
-   password. Leave your main password private. Each automation starts paused.
+3. Try any of these before signing in. A new installation starts paused.
+   - Compose: save a draft for a workshop, stream or launch.
+   - RSS & Atom: preview an update from a podcast, blog or newsroom.
+   - Reposts: preview matching posts from a public Bluesky custom feed.
+4. When ready, choose Connect account on Overview. Use your full handle
+   and a Bluesky app password. Keep your main password private.
 
-Close the window to stop the app. Scheduled posts that become overdue while
-the app is closed will be sent when it opens again.
+You can close the browser tab. Closing the launcher stops the app.
+Overdue scheduled posts can go out when the app starts again.
 
-Your .env file and instance folder contain private data. Back them up securely.
-Share the original ZIP, never your configured copy. See README.md for upgrades,
-server setup and publishing rules. The runtime folder includes Python and the
-application dependencies and their license files.
+Open these files in a text editor for help, even when offline.
+  README.md          Quick start and publishing controls
+  docs/workflows.md  Step-by-step examples, templates and filters
+  docs/setup.md      Account settings, backups, upgrades and troubleshooting
+
+Share only the original ZIP. Your .env file and data folder are private.
+The runtime folder includes Python, dependencies and their license files.
 """
 
 
@@ -116,6 +125,17 @@ def build(output: Path, *, runtime: Path | None = None) -> None:
     print(f"Created {output}")
 
 
+def write_checksums(output: Path, *archives: Path) -> None:
+    """Hash only the finished release archives, even if the folder has other files."""
+    lines = []
+    for archive in archives:
+        with archive.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        lines.append(f"{digest}  {archive.name}\n")
+    output.write_text("".join(lines), encoding="ascii", newline="\n")
+    print(f"Created {output}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="Directory for the ZIP files")
@@ -123,11 +143,14 @@ def main() -> None:
     parser.add_argument("--python-zip", type=Path, help=f"Local copy of {PYTHON_URL}")
     parser.add_argument("--wheels", type=Path, help="Use only wheels from this local directory")
     args = parser.parse_args()
-    build(args.output / "Bluesky-Automation-Tool-source.zip")
+    source = args.output / "Bluesky-Automation-Tool-source.zip"
+    build(source)
     if not args.source_only:
+        windows = args.output / "Bluesky-Automation-Tool-Windows-x64.zip"
         with tempfile.TemporaryDirectory() as folder:
             runtime = prepare_runtime(Path(folder), args.python_zip, args.wheels)
-            build(args.output / "Bluesky-Automation-Tool-Windows-x64.zip", runtime=runtime)
+            build(windows, runtime=runtime)
+        write_checksums(args.output / "SHA256SUMS.txt", windows, source)
 
 
 if __name__ == "__main__":

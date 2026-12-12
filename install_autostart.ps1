@@ -1,8 +1,8 @@
-# Registers a Windows scheduled task that starts the bot hidden whenever you sign in,
-# so it keeps posting after reboots without a PowerShell window open.
+# Starts Bluesky Automation Tool in the background at Windows sign-in
+# so scheduled posts and feed checks can run without an open PowerShell window.
 #   Install:   powershell -ExecutionPolicy Bypass -File .\install_autostart.ps1
 #   Remove:    powershell -ExecutionPolicy Bypass -File .\install_autostart.ps1 -Uninstall
-#   Run several bots? Give each copy its own -TaskName (and APP_PORT in its .env).
+#   For multiple accounts, give each copy its own -TaskName, data folder and APP_PORT.
 param([switch]$Uninstall, [string]$TaskName = 'Bluesky Automation Tool')
 
 $ErrorActionPreference = 'Stop'
@@ -35,5 +35,5 @@ $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interac
 
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
     -Settings $settings -Principal $principal -Force | Out-Null
-Write-Host "Installed '$taskName': the bot now starts automatically when you sign in." -ForegroundColor Green
+Write-Host "Installed '$taskName'. The app will start automatically when you sign in." -ForegroundColor Green
 Write-Host "Start it now without signing out:  Start-ScheduledTask -TaskName '$taskName'" -ForegroundColor DarkGray

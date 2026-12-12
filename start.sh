@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # macOS / Linux launcher: creates the virtual environment, installs dependencies,
-# then runs the bot and restarts it if it ever exits (mirrors run_bot.ps1).
+# then runs the app and restarts it after unexpected exits (mirrors run_bot.ps1).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -36,12 +36,12 @@ while true; do
     code=${PIPESTATUS[0]}
     set -e
     case "$code" in
-        10) echo "Another copy of the bot is already running."; exit 0 ;;
+        10) echo "Another copy of the app is already running."; exit 0 ;;
         2) echo "Settings problem (see above). Fix .env and start again."; exit 2 ;;
         0|130|143) exit 0 ;;
     esac
     if [ $(( $(date +%s) - started )) -ge 600 ]; then delay=5; fi
-    echo "Bot exited (code $code). Restarting in ${delay}s..."
+    echo "App exited (code $code). Restarting in ${delay}s..."
     sleep "$delay"
     delay=$(( delay * 2 > 300 ? 300 : delay * 2 ))
 done
