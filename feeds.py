@@ -1,4 +1,4 @@
-"""RSS and Atom fetching/normalization. Story images and blurbs are intentionally ignored."""
+"""RSS and Atom fetching, normalization, and optional news metadata."""
 
 from __future__ import annotations
 
@@ -10,17 +10,18 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 from io import BytesIO
 
 import feedparser
 
+from config import USER_AGENT
 from netsafe import _public_url_opener
 from topics import assess
 
 
-USER_AGENT = "BskyNewsFeedBot/0.1 (+local RSS reader)"
 TIMEOUT_SECONDS = 25
 MAX_FEED_BYTES = 4_000_000
 
@@ -33,13 +34,16 @@ class FeedSnapshot:
     etag: str | None
     last_modified: str | None
     not_modified: bool = False
+    alternatives: dict[str, str] = field(default_factory=dict)
 
 
 def _validate_url(url: str) -> str:
     clean = url.strip()
     parsed = urllib.parse.urlsplit(clean)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise ValueError("Feed URL must start with http:// or https://.")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("Feed URLs cannot contain credentials.")
     return clean
 
 
@@ -117,12 +121,77 @@ def is_sport(entry: dict, url: str) -> bool:
 def _article_url(link: str, base_url: str) -> str:
     if not link or not link.strip():
         return ""
-    joined = urllib.parse.urljoin(base_url, link.strip())
-    parsed = urllib.parse.urlsplit(joined)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+    try:
+        joined = urllib.parse.urljoin(base_url, link.strip())
+        parsed = urllib.parse.urlsplit(joined)
+        _ = parsed.port  # Reject out-of-range or non-numeric ports.
+    except ValueError:
+        return ""
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None:
         return ""
     # Fragments do not identify a distinct article. Keep query parameters intact.
     return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, parsed.query, ""))
+
+
+class _FeedLinks(HTMLParser):
+    """Read only RSS/Atom links a website explicitly advertises in its head."""
+
+    def __init__(self, url: str) -> None:
+        super().__init__()
+        self.base = url
+        self.links: dict[str, str] = {}
+        self.done = False
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "head":
+            self.done = True
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "body":
+            self.done = True
+        if self.done or tag not in {"link", "base"} or len(self.links) >= 20:
+            return
+        fields = {k: v.strip() for k, v in attrs if v}
+        target = _article_url(fields.get("href", ""), self.base)
+        if not target or len(target) > 4096:
+            return
+        if tag == "base":
+            self.base = target
+            return
+        kind = fields.get("type", "").split(";")[0].strip().lower()
+        if ("alternate" in fields.get("rel", "").lower().split()
+                and kind in {"application/rss+xml", "application/atom+xml"}):
+            label = "Atom" if kind == "application/atom+xml" else "RSS"
+            self.links.setdefault(target, _clean_text(fields.get("title"))[:120] or label)
+
+
+def _entry_link(entry, base: str) -> str:
+    """Prefer an episode page or permalink to a direct media file."""
+    link = _article_url(entry.get("link", ""), base)
+    if link:
+        return link
+    guid = str(entry.get("id") or entry.get("guid") or "")
+    if guid.lower().startswith(("https://", "http://")):
+        link = _article_url(guid, base)
+        if link:
+            return link
+    for enclosure in entry.get("enclosures", []):
+        if (enclosure.get("type") or "").lower().startswith(("audio/", "video/")):
+            link = _article_url(enclosure.get("href", ""), base)
+            if link:
+                return link
+    return ""
+
+
+def _entry_summary(entry) -> str:
+    excerpt = entry.get("summary")
+    if not excerpt:
+        excerpt = next((
+            part.get("value") for part in entry.get("content", [])
+            if part.get("type", "") in {"text/plain", "text/html", "application/xhtml+xml"}
+            and part.get("value")
+        ), "")
+    return _clean_text(excerpt)[:3000]
 
 
 _TRACKING_QUERY_KEYS = {
@@ -198,6 +267,7 @@ def fetch_snapshot(
     *,
     etag: str | None = None,
     last_modified: str | None = None,
+    discover: bool = False,
 ) -> FeedSnapshot:
     url = _validate_url(url)
     headers = {
@@ -234,6 +304,17 @@ def fetch_snapshot(
         raise ValueError(f"Could not fetch feed: {exc}") from exc
 
     parsed = feedparser.parse(raw)
+    # Discovery is for onboarding only. Pollers always use the selected feed,
+    # and never change an existing subscription based on a page's HTML.
+    if discover and not parsed.entries:
+        parser = _FeedLinks(response_url)
+        parser.feed(raw[:262144].decode("utf-8", errors="replace"))
+        parser.links.pop(response_url, None)
+        parser.links.pop(url, None)
+        if parser.links:
+            return FeedSnapshot("", response_url, [], None, None, alternatives=parser.links)
+        if re.search(br"<(?:!doctype\s+html|html)\b", raw[:1024], re.I):
+            raise ValueError("This page does not advertise a feed. Paste its RSS or Atom URL.")
     if parsed.bozo and not parsed.entries:
         detail = str(parsed.bozo_exception or "invalid XML")
         raise ValueError(f"Feed could not be parsed: {detail[:180]}")
@@ -243,21 +324,11 @@ def fetch_snapshot(
     entries: list[dict] = []
     for index, entry in enumerate(parsed.entries):
         headline = _clean_text(entry.get("title"))
-        raw_link = entry.get("link", "")
-        if not raw_link:
-            possible_id = entry.get("id") or entry.get("guid") or ""
-            if str(possible_id).startswith(("http://", "https://")):
-                raw_link = str(possible_id)
-        article_link = _article_url(raw_link, response_url)
+        article_link = _entry_link(entry, response_url)
         if not headline or not article_link:
             continue
         sport = is_sport(entry, article_link)
-        geopolitical, _score, topic_reason = assess(
-            headline,
-            _clean_text(entry.get("summary")),
-            [tag.get("term", "") for tag in entry.get("tags", [])],
-            article_link,
-        )
+        geopolitical, _score, topic_reason = assess(headline)
         if sport:
             geopolitical = False
             topic_reason = "sport"
@@ -267,6 +338,7 @@ def fetch_snapshot(
                 # article URL for the clickable link in the post.
                 "key": canonical_story_key(article_link),
                 "headline": headline[:1000],
+                "summary": _entry_summary(entry),
                 "url": article_link,
                 "published_at": _published(entry),
                 "credit": wire_credit(_byline(entry)),

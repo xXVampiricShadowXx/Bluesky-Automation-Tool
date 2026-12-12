@@ -1,0 +1,59 @@
+{% if not bluesky_configured %}{{ account() }}{% endif %}
+<div class="workflows">
+  {% for key, title, description, link, metric, note in [
+    ('compose', 'Original posts', 'Write now or schedule a post for later.', 'Compose post', counts.scheduled, 'scheduled'),
+    ('feeds', 'RSS & Atom', 'Turn new feed items into formatted posts.', 'Manage feeds' if counts.feeds else 'Add a feed', counts.active_feeds, 'of ' ~ counts.feeds ~ (' feed on' if counts.feeds == 1 else ' feeds on')),
+    ('reposts', 'Custom feed', 'Repost matches from a Bluesky feed.', 'Manage reposts' if reposts.uri else 'Choose feed', counts.reposted, 'reposted')
+  ] %}
+    <a class="panel workflow {{ key }}" href="{{ url_for('index', view=key) }}">
+      <div class="row spread">
+        <span class="tile">{{ icon(key, 21) }}</span>
+        {% if key == 'compose' %}
+          <span class="pill">{{ counts.drafts }} {{ 'draft' if counts.drafts == 1 else 'drafts' }}</span>
+        {% else %}{{ status(autopost_enabled if key == 'feeds' else reposting_enabled) }}{% endif %}
+      </div>
+      <h2>{{ title }}</h2>
+      {% if bluesky_configured or metric or (key == 'feeds' and counts.feeds) %}
+        <div class="metric"><strong>{{ metric }}</strong> {{ note }}</div>
+      {% else %}
+        <p class="muted">{{ description }}</p>
+      {% endif %}
+      <span class="text-link">{{ link }} {{ icon('arrow', 16) }}</span>
+    </a>
+  {% endfor %}
+</div>
+{% if bluesky_configured or events or recent_posts or counts.drafts or counts.scheduled %}
+  <div class="columns equal">
+    <section class="panel">
+      <div class="row spread">
+        <h2>{{ icon('send') }} Recent posts</h2>
+        <span class="muted small">{{ counts.originals + counts.posted }} sent</span>
+      </div>
+      {% for item in recent_posts %}
+        <div class="entry">
+          <div class="row spread">
+            <strong>{{ item.source_name }}</strong>
+            {% if item.bsky_uri %}{{ post_link(item.bsky_uri) }}{% endif %}
+          </div>
+          <p>{{ item.headline }}</p>
+          {% if item.last_error %}<p class="error">{{ item.last_error }}</p>{% endif %}
+        </div>
+      {% else %}
+        <div class="empty">{{ icon('send', 26) }}<strong>No posts yet</strong><span>Published posts and delivery errors will appear here.</span></div>
+      {% endfor %}
+    </section>
+    <section class="panel">
+      <h2>{{ icon('log') }} Activity</h2>
+      {% for event in events %}
+        <div class="log-row {{ event.level }}">
+          <span class="dot"></span>
+          <div><p>{{ event.message }}</p>{{ timestamp(event.created_at) }}</div>
+        </div>
+      {% else %}
+        <div class="empty">{{ icon('log', 28) }}<strong>No activity yet</strong><span>Feed checks, errors and changes will appear here.</span></div>
+      {% endfor %}
+    </section>
+  </div>
+{% else %}
+  <div class="help-strip">{{ icon('clock', 18) }}<span>Save drafts and preview feeds before connecting. Each automation starts paused.</span></div>
+{% endif %}

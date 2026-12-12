@@ -3,9 +3,17 @@
 #   Install:   powershell -ExecutionPolicy Bypass -File .\install_autostart.ps1
 #   Remove:    powershell -ExecutionPolicy Bypass -File .\install_autostart.ps1 -Uninstall
 #   Run several bots? Give each copy its own -TaskName (and APP_PORT in its .env).
-param([switch]$Uninstall, [string]$TaskName = 'Bluesky News Feed Bot')
+param([switch]$Uninstall, [string]$TaskName = 'Bluesky Automation Tool')
 
 $ErrorActionPreference = 'Stop'
+
+# Reuse this checkout's existing task to avoid launching two workers after upgrades.
+if (-not $PSBoundParameters.ContainsKey('TaskName')) {
+    $legacy = Get-ScheduledTask -TaskName 'Bluesky News Feed Bot' -ErrorAction SilentlyContinue
+    if ($legacy -and $legacy.Actions.WorkingDirectory -contains $PSScriptRoot) {
+        $TaskName = 'Bluesky News Feed Bot'
+    }
+}
 
 if ($Uninstall) {
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue

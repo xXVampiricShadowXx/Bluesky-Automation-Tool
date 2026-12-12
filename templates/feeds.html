@@ -1,0 +1,139 @@
+{% if edit %}
+  {% include "feed_editor.html" %}
+{% else %}
+  {% if feed_choices %}
+    <section class="panel">
+      <h2>{{ icon('feeds') }} Choose a feed</h2>
+      <p class="muted">This site offers several feeds. Choose one to check and preview. Nothing has been added yet.</p>
+      {% for url, title in feed_choices.items() %}
+        <div class="entry row spread">
+          <div class="flex"><strong>{{ title }}</strong><span class="url muted">{{ url }}</span></div>
+          <form method="post" action="{{ url_for('add_feed') }}">
+            {{ csrf() }}
+            <input type="hidden" name="choice" value="1">
+            <input type="hidden" name="name" value="{{ submitted_name }}">
+            <input type="hidden" name="source_id" value="{{ submitted_source or '' }}">
+            <input type="hidden" name="url" value="{{ url }}">
+            <button type="submit" class="button small-button" aria-label="Use {{ title }}">Use feed {{ icon('arrow', 15) }}</button>
+          </form>
+        </div>
+      {% endfor %}
+    </section>
+  {% endif %}
+  <section class="panel strip">
+    <div>
+      <div class="row"><h2>{{ icon('feeds') }} Feed posting</h2>{{ status(autopost_enabled) }}</div>
+      <p class="muted">{{ counts.active_feeds }} of {{ counts.feeds }} {{ 'feed' if counts.feeds == 1 else 'feeds' }} monitored · {{ counts.posted }} {{ 'post' if counts.posted == 1 else 'posts' }} sent</p>
+      <p class="hint">Checking every 90 seconds. Items found while paused are skipped.</p>
+      {% if not bluesky_configured %}<a class="text-link" href="{{ url_for('index', view='settings') }}">Connect an account to start posting {{ icon('arrow', 15) }}</a>{% endif %}
+    </div>
+    {% if autopost_enabled %}
+      {{ action(url_for('toggle_autopost'), 'Pause auto-posting', 'danger', 'pause', enabled=false) }}
+    {% else %}
+      {{ action(url_for('toggle_autopost'), 'Start auto-posting', 'primary', 'start', disabled=not bluesky_configured or not counts.active_feeds, enabled=true) }}
+    {% endif %}
+  </section>
+  <div class="columns">
+    <div class="stack">
+      <section class="panel">
+        <h2>{{ icon('plus') }} Add a feed</h2>
+        <p class="muted">Paste a public feed or website URL. We’ll look for RSS or Atom and show a sample before you enable it.</p>
+        <form method="post" action="{{ url_for('add_feed') }}" class="form" id="add-feed">
+          {{ csrf() }}
+          <label>Feed or website URL<input name="url" type="url" required maxlength="4096" placeholder="https://example.org" spellcheck="false"></label>
+          {% if sources %}
+            <label>Source profile
+              <select name="source_id">
+                <option value="">Create from this feed</option>
+                {% for source in sources %}<option value="{{ source.id }}">{{ source.name }}</option>{% endfor %}
+              </select>
+            </label>
+          {% endif %}
+          <label id="new-source">Source name <span class="optional">Optional</span><input name="name" maxlength="80" placeholder="Use the title from the feed"></label>
+          <div class="actions"><button class="button primary" type="submit">Check and add feed {{ icon('arrow', 16) }}</button></div>
+        </form>
+        <details class="starter">
+          <summary>Browse the world news starter list</summary>
+          <p class="hint">Pick an example to fill in the form. Review and add each feed individually.</p>
+          <div class="actions">
+            {% for source in starters %}
+              <button type="button" class="button small-button" data-feed="{{ source.feed }}" data-name="{{ source.name }}">{{ source.name }}</button>
+            {% endfor %}
+          </div>
+        </details>
+      </section>
+      <section class="panel">
+        <div class="row spread">
+          <h2>{{ icon('feeds') }} Connected feeds</h2>
+          <span class="pill">{{ counts.feeds }}</span>
+        </div>
+        {% for feed in feeds %}
+          {% set options = decode_options(feed.options) %}
+          <div class="entry">
+            <div class="row spread">
+              <strong>{{ feed.source_name }}</strong>{{ status(feed.enabled, 'Monitoring') }}
+            </div>
+            <a class="url" href="{{ feed.url }}" target="_blank" rel="noopener noreferrer">{{ feed.url }}</a>
+            {% set latest = feed_preview(feed).headline if feed.preview else feed.latest_headline %}
+            {% if latest %}<p class="small">{{ latest }}</p>{% endif %}
+            {% if feed.last_checked %}<p class="hint">Last check {{ timestamp(feed.last_checked) }}</p>{% endif %}
+            {% if feed.last_error %}<p class="error">{{ feed.last_error }}</p>{% endif %}
+            <div class="row spread">
+              <span class="hint">{{ 'Geopolitics' if options.filters.uses_geopolitics(geopolitics_only) else 'All topics' }}{{ ' · Keywords' if options.filters.include or options.filters.exclude }}</span>
+              <div class="actions">
+                <a class="button small-button" href="{{ url_for('index', view='feeds', edit=feed.id) }}">Settings</a>
+                {{ action(url_for('toggle_feed', feed_id=feed.id), 'Pause' if feed.enabled else 'Enable', 'small-button' if feed.enabled else 'primary small-button', enabled=not feed.enabled) }}
+                {{ action(url_for('remove_feed', feed_id=feed.id), 'Remove feed', 'danger small-button', 'trash', 'Remove this feed and its item history? Previously seen URLs will stay blocked.', icon_only=true) }}
+              </div>
+            </div>
+          </div>
+        {% else %}
+          <p class="quiet">Add your first feed above. New feeds start paused.</p>
+        {% endfor %}
+      </section>
+    </div>
+    <aside class="stack">
+      <section class="panel" id="source-profile">
+        <div class="row spread"><h2>{{ icon('user') }} Source profiles</h2><span class="pill">{{ counts.sources }}</span></div>
+        <p class="muted">Reuse a name and optional logo across several feeds.</p>
+        <details {% if profile %}open{% endif %}>
+          <summary>{{ 'Edit ' ~ profile.name if profile else 'Add a source profile' }}</summary>
+          <form method="post" action="{{ url_for('add_source', source_id=profile.id) if profile else url_for('add_source') }}" enctype="multipart/form-data" class="form">
+            {{ csrf() }}
+            <label>Source name<input name="name" required maxlength="80" placeholder="Studio notes" value="{{ profile.name if profile else '' }}"></label>
+            {% if profile and profile.logo_filename %}
+              <div class="source">
+                <img src="{{ url_for('logo_file', filename=profile.logo_filename) }}" alt="{{ profile.logo_alt }}">
+                <label class="check"><input type="checkbox" name="remove_logo" value="1">Remove logo</label>
+              </div>
+            {% endif %}
+            <label>{{ 'Replace logo' if profile and profile.logo_filename else 'Logo' }} <span class="optional">Optional</span><input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+            <p class="hint">PNG, JPG or WebP up to 10 MB.</p>
+            <label>Image description<input name="logo_alt" maxlength="300" placeholder="Studio notes logo" value="{{ profile.logo_alt if profile else '' }}"></label>
+            {% if profile %}<p class="hint">Updates every feed linked to this profile. Queued posts keep their original source name.</p>{% endif %}
+            <div class="actions">
+              <button class="button" type="submit">Save source</button>
+              {% if profile %}<a href="{{ url_for('index', view='feeds', _anchor='source-profile') }}">Cancel</a>{% endif %}
+            </div>
+          </form>
+        </details>
+        {% for source in sources %}
+          <div class="entry source">
+            {% if source.logo_filename %}
+              <img src="{{ url_for('logo_file', filename=source.logo_filename) }}" alt="{{ source.logo_alt }}" loading="lazy">
+            {% else %}<span class="avatar">{{ source.name[0] | upper }}</span>{% endif %}
+            <div class="flex"><strong>{{ source.name }}</strong><span class="hint">{{ source.feed_count }} {{ 'feed' if source.feed_count == 1 else 'feeds' }}</span></div>
+            <a class="button icon-button small-button" aria-label="Edit {{ source.name }}" title="Edit {{ source.name }}" href="{{ url_for('index', view='feeds', profile=source.id, _anchor='source-profile') }}">{{ icon('compose', 16) }}</a>
+            {{ action(url_for('remove_source', source_id=source.id), 'Remove ' ~ source.name, 'danger small-button', 'trash', 'Remove this source and all its feeds?', icon_only=true) }}
+          </div>
+        {% endfor %}
+      </section>
+      <section class="panel">
+        <h2>{{ icon('clock') }} New items only</h2>
+        <p>Enabling a feed or restarting the app marks current items as already seen. Turn on feed posting to publish future items.</p>
+        <p>The same link is shared only once across all feeds, even after removing a feed.</p>
+        <a class="text-link" href="{{ url_for('index', view='settings') }}">Manage default filters {{ icon('arrow', 15) }}</a>
+      </section>
+    </aside>
+  </div>
+{% endif %}

@@ -1,0 +1,99 @@
+{% set form_options = repost_draft if repost_draft else reposts %}
+<section class="panel strip">
+  <div>
+    <div class="row"><h2>{{ icon('reposts') }} Custom-feed reposting</h2>{{ status(reposting_enabled) }}</div>
+    {% if reposts.uri %}<code class="uri">{{ reposts.uri }}</code>{% else %}<p class="muted">Choose and save a feed below to get started.</p>{% endif %}
+    {% if not bluesky_configured %}<a class="text-link" href="{{ url_for('index', view='settings') }}">Connect your account to repost {{ icon('arrow', 15) }}</a>{% endif %}
+  </div>
+  {% if reposting_enabled %}
+    {{ action(url_for('toggle_reposting'), 'Pause custom-feed reposting', 'danger', 'pause', enabled=false) }}
+  {% else %}
+    {{ action(url_for('toggle_reposting'), 'Save changes first' if repost_draft else 'Start custom-feed reposting', 'primary', 'start', disabled=repost_draft or not bluesky_configured or not reposts.uri, enabled=true) }}
+  {% endif %}
+</section>
+{% if repost_draft %}
+  <section class="panel">
+    <div class="row spread">
+      <h2>{{ icon('filter') }} Preview matches</h2>
+      <a class="text-link" href="{{ url_for('index', view='reposts') }}">Discard preview</a>
+    </div>
+    <p class="muted">These are examples from the selected feed. Starting will skip them. Your settings are still unsaved.</p>
+    {% for item in repost_sample %}
+      <div class="entry">
+        <div class="row spread">
+          <span class="pill {{ 'live' if not item.reason }}">{{ 'Filtered' if item.reason else 'Matches' }}</span>
+          {{ post_link(item.uri) }}
+        </div>
+        <p class="post-text">{{ item.title or 'Post with no text' }}</p>
+        {% if item.reason %}<p class="hint">{{ item.reason }}</p>{% endif %}
+      </div>
+    {% else %}
+      <p class="quiet">No public posts are available to preview yet.</p>
+    {% endfor %}
+  </section>
+{% endif %}
+<div class="columns">
+  <section class="panel">
+    <h2>{{ icon('settings') }} Feed and rules</h2>
+    {% if reposting_enabled %}<p class="hint">Pause reposting to change the feed or its rules.</p>{% endif %}
+    <form method="post" action="{{ url_for('save_reposts') }}" id="repost-editor">
+      {{ csrf() }}
+      <fieldset class="form" {% if reposting_enabled %}disabled{% endif %}>
+        <label>Bluesky feed link or AT URI
+          <input name="uri" value="{{ form_options.uri }}" required maxlength="4096" spellcheck="false" placeholder="https://bsky.app/profile/…/feed/…" {% if uri_override %}readonly{% endif %}>
+        </label>
+        {% if uri_override %}
+          <p class="hint">Set by <code>BLUESKY_REPOST_FEED_URI</code> in your environment.</p>
+        {% else %}
+          <p class="hint">Open a feed in Bluesky and copy its link from the share menu.</p>
+          {% if not reposting_enabled %}
+            <details>
+              <summary>News feed example</summary>
+              <p>AP World News</p>
+              <code class="uri">{{ ap_world_feed }}</code>
+              <button type="button" class="button small-button" data-repost="{{ ap_world_feed }}">Use this feed</button>
+            </details>
+          {% endif %}
+        {% endif %}
+        {{ filters(form_options.filters, 'the post text or linked title') }}
+        <label>Maximum reposts per check
+          <input type="number" name="limit" value="{{ form_options.limit }}" min="0" max="100" required>
+        </label>
+        <p class="hint">Choose 1–100 to check the latest page and skip excess matches. Set 0 to process all pages without a cap, best for small curated feeds.</p>
+        <details {% if expected_did or did_override %}open{% endif %}>
+          <summary>Account restriction</summary>
+          <label>Reposting account DID <span class="optional">Optional</span>
+            <input name="did" maxlength="2048" spellcheck="false" value="{{ repost_draft.account_did if repost_draft else did_override or expected_did }}" placeholder="did:plc:…" {% if did_override %}readonly{% endif %}>
+          </label>
+          {% if did_override %}<p class="hint">Set by <code>BLUESKY_REPOST_ACCOUNT_DID</code>.</p>{% endif %}
+          <p class="hint">Leave blank to lock reposts to the signed-in account when you start. A different account must save these settings again to start.</p>
+          {% if pinned_did %}<code class="uri">Locked to {{ pinned_did }}</code>{% endif %}
+        </details>
+        {% if not reposting_enabled %}
+          <div class="actions">
+            <button class="button" name="intent" value="preview" type="submit">Preview matches</button>
+            <button class="button primary" name="intent" value="save" type="submit">Save custom feed</button>
+          </div>
+        {% endif %}
+      </fieldset>
+    </form>
+  </section>
+  <aside class="stack">
+    <section class="panel">
+      <h2>{{ icon('clock') }} Every 15 minutes</h2>
+      <p>Starting or restarting marks current feed items as a baseline. New matches are reposted oldest first, independently of RSS and scheduled posts.</p>
+      <p>Each post is attempted once. Pausing skips posts that arrive before you start again.</p>
+      <p class="hint">The geopolitics filter checks the linked title first, then the post text if no title is available.</p>
+    </section>
+    <section class="panel">
+      <div class="row spread"><h2>{{ icon('log') }} Recent checks</h2><span class="pill">{{ counts.reposted }} reposted</span></div>
+      {% for item in repost_history %}
+        <div class="entry">
+          <div class="row spread"><strong>{{ item.status | capitalize }}</strong>{{ post_link(item.post_uri) }}</div>
+          {% if item.last_error %}<p class="{{ 'error' if item.status == 'failed' else 'hint' }}">{{ item.last_error }}</p>{% endif %}
+          {{ timestamp(item.attempted_at) }}
+        </div>
+      {% else %}<p class="quiet">Reposts and skipped matches will appear here.</p>{% endfor %}
+    </section>
+  </aside>
+</div>

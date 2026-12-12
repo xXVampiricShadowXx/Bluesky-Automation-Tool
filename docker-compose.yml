@@ -1,7 +1,7 @@
 services:
   bot:
     build: .
-    image: bsky-news-feed-bot:local
+    image: bluesky-automation-tool:local
     env_file: .env
     environment:
       # Inside the container the app must listen on all interfaces; the port below is
