@@ -68,7 +68,13 @@
       <div class="stack">
         {% include view ~ '.html' %}
       </div>
-      <footer>Keep the app running to check feeds and send scheduled posts.</footer>
+      <footer class="row spread">
+        <span>Keep the app running to check feeds and send scheduled posts.</span>
+        <div class="row">
+          <a href="{{ project_url }}/blob/main/docs/workflows.md" target="_blank" rel="noopener noreferrer">Workflow examples {{ icon('open', 13) }}</a>
+          <a href="{{ project_url }}/blob/main/docs/setup.md" target="_blank" rel="noopener noreferrer">Setup and troubleshooting {{ icon('open', 13) }}</a>
+        </div>
+      </footer>
     </main>
   </div>
 </body>

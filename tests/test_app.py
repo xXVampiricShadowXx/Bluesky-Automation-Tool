@@ -72,6 +72,19 @@ class DashboardTests(unittest.TestCase):
             path, data={"csrf_token": self.token, **fields}, follow_redirects=True
         )
 
+    def test_dashboard_links_to_project_guides_and_keeps_news_help_contextual(self):
+        self.dashboard()
+        for view in ("overview", "compose", "feeds", "reposts", "settings"):
+            with self.subTest(view=view):
+                page = self.client.get(f"/?view={view}").get_data(as_text=True)
+                for guide in ("workflows", "setup"):
+                    self.assertIn(f'href="{config.REPO_URL}/blob/main/docs/{guide}.md"', page)
+        page = self.client.get("/?view=reposts").data
+        self.assertIn(b"AP World News", page)
+        self.assertNotIn(b"The geopolitics filter checks", page)
+        db.set_setting("geopolitics_only", "1")
+        self.assertIn(b"The geopolitics filter checks", self.client.get("/?view=reposts").data)
+
     def test_first_run_verifies_and_saves_only_the_local_account(self):
         self.dashboard()
         env_path = db.INSTANCE_DIR / ".env"

@@ -1,5 +1,5 @@
 {
-  "description": "Public-service and non-profit newsrooms with English-language world news feeds. Every post credits the source by name and links to the original article.",
+  "description": "Optional examples of English-language world news feeds from public-service, non-profit and trust-owned newsrooms. Choose individual examples or add your own public RSS or Atom feeds in the dashboard.",
   "sources": [
     {"name": "PBS News", "website": "https://www.pbs.org/newshour/", "feed": "https://www.pbs.org/newshour/feeds/rss/world", "country": "US", "type": "public broadcaster"},
     {"name": "NPR", "website": "https://www.npr.org/", "feed": "https://feeds.npr.org/1004/rss.xml", "country": "US", "type": "non-profit public radio"},

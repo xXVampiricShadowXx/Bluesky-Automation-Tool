@@ -1,8 +1,10 @@
+import hashlib
 import io
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from PIL import Image
 
@@ -10,6 +12,7 @@ import config
 import db
 import logos
 import starter
+from tools import build_portable
 
 
 def _png(size=(200, 200)) -> bytes:
@@ -111,6 +114,38 @@ class StarterTests(TempDbTestCase):
         self.assertEqual(db.list_sources(), [])
         self.assertEqual(db.list_feeds(), [])
         self.assertEqual(list(db.LOGO_DIR.glob("*.webp")), [])
+
+
+class DistributionTests(unittest.TestCase):
+    def test_checksums_cover_only_the_two_built_archives(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            first, second = folder / "windows.zip", folder / "source.zip"
+            first.write_bytes(b"windows")
+            second.write_bytes(b"source")
+            (folder / "unrelated.zip").write_bytes(b"old")
+            manifest = folder / "SHA256SUMS.txt"
+            build_portable.write_checksums(manifest, first, second)
+            expected = "".join(
+                f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
+                for path in (first, second)
+            )
+            self.assertEqual(expected.encode("ascii"), manifest.read_bytes())
+
+    def test_both_packages_include_the_guides_and_referenced_release_links(self):
+        for source in (False, True):
+            with self.subTest(source=source):
+                data = io.BytesIO()
+                with ZipFile(data, "w") as archive:
+                    build_portable.write_app(archive, source=source)
+                with ZipFile(data) as archive:
+                    root = build_portable.NAME + "/"
+                    readme = archive.read(root + "README.md").decode("utf-8")
+                    self.assertIn(config.REPO_URL + "/releases/latest", readme)
+                    for guide in ("docs/setup.md", "docs/workflows.md"):
+                        self.assertIn(root + guide, archive.namelist())
+                        self.assertIn(guide, readme)
+                        self.assertIn(guide, build_portable.GUIDE)
 
 
 class ConfigTests(unittest.TestCase):

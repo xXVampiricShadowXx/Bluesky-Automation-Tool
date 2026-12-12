@@ -1,24 +1,57 @@
-name: Bug report
-description: Something isn't working
+name: Report a bug
+description: Tell us what went wrong with setup, the dashboard or publishing
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Keep passwords, tokens, private links, drafts and account details out of the report and screenshots.
+        [Report security problems privately](https://github.com/xXVampiricShadowXx/Bluesky-Automation-Tool/security/advisories/new).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did the problem happen?
+      options:
+        - Installation or upgrade
+        - Account or dashboard settings
+        - Compose, drafts or scheduling
+        - RSS or Atom feeds
+        - Custom-feed reposts
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run the app?
+      options:
+        - Windows portable ZIP (Start.cmd)
+        - Windows source (start.ps1)
+        - macOS or Linux source (start.sh)
+        - Docker Compose
+        - Other or unsure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version and operating system
+      description: Include the release number or commit and your browser if known.
   - type: textarea
     id: what
     attributes:
       label: What happened?
-      description: What did you expect, and what happened instead?
+      description: Describe what you expected and what happened instead.
     validations:
       required: true
   - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Share the steps and relevant settings. Use made-up text or public sample URLs.
+  - type: textarea
     id: logs
     attributes:
-      label: Relevant log lines
-      description: From the logs folder or `docker compose logs`. Remove your handle and app password first.
+      label: Relevant messages
+      description: Paste only the redacted lines from Activity, the launcher or Docker logs. Keep your .env and database private.
       render: text
-  - type: dropdown
-    id: install
-    attributes:
-      label: How do you run it?
-      options: [Windows (start.ps1), macOS / Linux (start.sh), Docker]
-    validations:
-      required: true

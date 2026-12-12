@@ -45,7 +45,7 @@
         {% if uri_override %}
           <p class="hint">Set by <code>BLUESKY_REPOST_FEED_URI</code> in your environment.</p>
         {% else %}
-          <p class="hint">Open a feed in Bluesky and copy its link from the share menu.</p>
+          <p class="hint">Open a public feed in Bluesky and copy its link from the share menu. You can preview matches before connecting an account.</p>
           {% if not reposting_enabled %}
             <details>
               <summary>News feed example</summary>
@@ -83,7 +83,10 @@
       <h2>{{ icon('clock') }} Every 15 minutes</h2>
       <p>Starting or restarting marks current feed items as a baseline. New matches are reposted oldest first, independently of RSS and scheduled posts.</p>
       <p>Each post is attempted once. Pausing skips posts that arrive before you start again.</p>
-      <p class="hint">The geopolitics filter checks the linked title first, then the post text if no title is available.</p>
+      <p class="hint">Try a community hashtag like <code>#SketchClub</code> in Include any. Preview matches to see what passes your filters.</p>
+      {% if form_options.filters.uses_geopolitics(geopolitics_only) %}
+        <p class="hint">The geopolitics filter checks the linked title first, then the post text if no title is available.</p>
+      {% endif %}
     </section>
     <section class="panel">
       <div class="row spread"><h2>{{ icon('log') }} Recent checks</h2><span class="pill">{{ counts.reposted }} reposted</span></div>

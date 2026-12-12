@@ -91,7 +91,7 @@ def _pid_is_running(pid: int) -> bool:
 
 
 def _ensure_single_instance() -> None:
-    """Refuse to start if another copy of this bot is already running.
+    """Refuse to start if another copy of this app is already running.
 
     Without this, a second (or third...) copy launched while an earlier one was
     still alive - e.g. from restarting start.ps1 after it looked like it had
@@ -125,7 +125,7 @@ def _ensure_dashboard_secret() -> str:
     """Reuse a configured DASHBOARD_SECRET, or generate one for this run.
 
     Set DASHBOARD_SECRET in the process environment to keep sessions valid
-    across restarts. Otherwise, sessions are invalidated when the bot restarts.
+    across restarts. Otherwise, sessions are invalidated when the app restarts.
     """
     existing = os.getenv("DASHBOARD_SECRET")
     if existing:
@@ -287,7 +287,7 @@ def _dashboard(view: str, **context):
     return render_template(
         "index.html", view=view, counts=db.counts(),
         bot_name=name, bot_initials=config.bot_initials(name), version=config.VERSION,
-        dashboard_name=dashboard_name, default_name=config.bot_name(),
+        dashboard_name=dashboard_name, default_name=config.bot_name(), project_url=config.REPO_URL,
         geopolitics_only=db.setting("geopolitics_only") == "1",
         match_titles=db.setting("match_titles") == "1",
         templates=automation.TEMPLATES,

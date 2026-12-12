@@ -1,0 +1,27 @@
+name: Suggest a feature or workflow
+description: Tell us how you want to use Bluesky Automation Tool and what would make that easier
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas for creators, communities, teams, publishers and personal accounts are welcome.
+        Use fictional examples and leave out private details. For setup help, [ask a question](https://github.com/xXVampiricShadowXx/Bluesky-Automation-Tool/discussions/categories/q-a).
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: Describe your goal and what gets in the way today.
+      placeholder: I run a weekly sketch club and want to prepare several reminders for each meeting.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: How would it work?
+      description: Walk through an example. What would you enter, preview, publish or automate?
+  - type: textarea
+    id: controls
+    attributes:
+      label: What should stay under your control?
+      description: Mention any preferences for review, timing, filters or existing settings.

@@ -2,26 +2,26 @@
 
 ## Reporting a vulnerability
 
-Please **do not** open a public issue for security problems. Use GitHub's
-[private vulnerability reporting](https://github.com/xXVampiricShadowXx/bsky-news-feed-bot/security/advisories/new)
-instead. You'll get a reply as soon as possible, and fixes are released on `main`.
+Use [GitHub’s private vulnerability reporting](https://github.com/xXVampiricShadowXx/Bluesky-Automation-Tool/security/advisories/new) for security problems in Bluesky Automation Tool. Include the version, installation method, affected feature, expected behavior and steps to reproduce with fictional data. Keep sensitive details out of public issues and discussions.
 
-## How the bot protects your account
+For general installation questions or a publishing problem, see [troubleshooting](docs/setup.md#troubleshooting). Remove credentials, tokens, account details, private URLs and unpublished text from any logs or screenshots you share.
 
-- It uses a Bluesky **app password**, never your main password. You can revoke it any time in
-  Bluesky under Settings → Privacy and Security → App Passwords.
-- The first-run form is limited to a local, loopback dashboard. It verifies the login before
-  saving it to the local `.env` file in plain text. It cannot replace an existing app password.
-  Use environment variables for managed or remote deployments.
-- Keep `.env`, `instance/`, logs and backups private. Drafts, scheduled text, delivery history,
-  settings and feed URLs live in the local data directory. Use only public feed links without
-  account details or private access tokens. Distribute clean archives from the build script.
-- The default dashboard listens on `127.0.0.1`. Network listeners require `DASHBOARD_PASSWORD`
-  unless `ALLOW_OPEN_DASHBOARD=1` explicitly allows an open dashboard. The bundled Compose
-  setup uses this override with a loopback-only port mapping. Use HTTPS or a secure tunnel
-  for remote access. All forms require a CSRF token. `/health` stays public.
-- Article previews and logos are fetched only from public internet addresses. Private and
-  loopback addresses and redirects to them are blocked (SSRF protection), and downloaded images
-  are re-encoded before upload.
+## Protect your Bluesky account
 
-If you think your app password has leaked, revoke it in Bluesky right away and create a new one.
+- Create a dedicated [Bluesky app password](https://bsky.app/settings/app-passwords). Keep your main account password private. If an app password leaks, revoke it in Bluesky, replace it in your configuration and restart the app.
+- The local first-run form verifies the login before saving it to `.env` in plain text. It cannot replace a configured password. For managed installations, Docker and remote dashboards, [supply credentials directly](docs/setup.md#connect-or-change-an-account).
+- Treat anyone with dashboard access as able to read drafts, schedule posts and control the account’s automations. Review the handle, scheduled queue, enabled feeds and repost settings before leaving the app running.
+
+## Keep local data private
+
+Keep `.env`, the data directory, logs, Docker volumes and backups accessible only to trusted operators. The database stores drafts, scheduled text, feed URLs, rules and delivery history. Backups can contain the same private data. Share the original download or [build clean archives](CONTRIBUTING.md#make-a-clean-distribution).
+
+Use public RSS, Atom and Bluesky feed links. A private subscription URL may include an access token. Feed checks and link previews make outbound requests to the selected sites. The app checks for public network addresses on outbound web requests, including redirects, and re-encodes uploaded logos. Review the source, links and sample output before enabling automatic sharing.
+
+## Control dashboard access
+
+The default listener is `127.0.0.1`. Network listeners require `DASHBOARD_PASSWORD` unless `ALLOW_OPEN_DASHBOARD=1` explicitly bypasses the startup check. The included Compose setup uses this exception with a host port bound to loopback. Other containers on the same network may still reach the service.
+
+Keep remote access restricted. Set a separate dashboard password, remove the open-dashboard exception and use HTTPS or a trusted tunnel. HTTP Basic authentication accepts any username with the configured dashboard password. Dashboard forms use a session token to protect against cross-site requests. The [health endpoint](docs/setup.md#troubleshooting) remains public and reports worker status and uptime.
+
+See the [configuration reference](docs/setup.md#configuration) for the dashboard, account and data settings.

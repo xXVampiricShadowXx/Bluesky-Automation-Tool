@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask a setup or workflow question
+    url: https://github.com/xXVampiricShadowXx/Bluesky-Automation-Tool/discussions/categories/q-a
+    about: Get help with installation, scheduling, RSS and Atom, or reposting.
+  - name: Report a security vulnerability privately
+    url: https://github.com/xXVampiricShadowXx/Bluesky-Automation-Tool/security/advisories/new
+    about: Send sensitive security details directly to the maintainers.

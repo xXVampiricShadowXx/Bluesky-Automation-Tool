@@ -1,4 +1,4 @@
-"""One-click import of the curated public-media source list in starter_sources.json."""
+"""Optional world news examples for the dashboard and a programmatic bulk importer."""
 
 from __future__ import annotations
 
