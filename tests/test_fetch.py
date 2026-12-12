@@ -28,6 +28,47 @@ class FakeResponse(io.BytesIO):
 
 
 class FetchTests(unittest.TestCase):
+    def test_website_discovery_resolves_public_alternate_urls_only_on_request(self):
+        page = b"""<!doctype html><html><head><base href="https://example.org/blog/">
+          <link rel="alternate" type="application/rss+xml" title="Updates" href="rss.xml">
+          <link rel="ALTERNATE" type="application/atom+xml; charset=utf-8" href="/atom">
+          <link rel="alternate" type="application/rss+xml" href="rss.xml#again">
+          <link rel="alternate" type="text/html" href="/translation">
+          <link rel="alternate" type="application/atom+xml" href="https://user:pass@example.org/feed">
+          <link rel="alternate" type="application/atom+xml" href="https://[malformed">
+          <link rel="alternate" type="application/atom+xml" href="javascript:ignored">
+          </head><body><link rel="alternate" type="application/rss+xml" href="/other"></body></html>"""
+        with patch.object(feeds, "_public_url_opener") as factory:
+            factory.return_value.open.return_value = FakeResponse(page)
+            result = feeds.fetch_snapshot("https://example.org", discover=True)
+            self.assertEqual({"https://example.org/blog/rss.xml": "Updates",
+                              "https://example.org/atom": "Atom"}, result.alternatives)
+            factory.return_value.open.assert_called_once()
+            factory.return_value.open.return_value = FakeResponse(b"<html><head></head></html>")
+            with self.assertRaisesRegex(ValueError, "does not advertise a feed"):
+                feeds.fetch_snapshot("https://example.org", discover=True)
+
+    def test_podcast_prefers_an_episode_page_then_audio_or_video_enclosure(self):
+        snapshot = self.fetch(b"""<rss version="2.0"><channel><title>Music</title>
+          <item><title>Trailer</title><guid isPermaLink="false">episode1</guid>
+          <enclosure type="audio/mpeg" url="https://cdn.example.org/trailer.mp3"/></item>
+          <item><title>Live show</title><link>https://example.org/live</link>
+          <enclosure type="audio/mpeg" url="https://cdn.example.org/live.mp3"/></item>
+          <item><title>Interview</title>
+          <enclosure type="video/mp4" url="https://example.org/clip.mp4"/></item>
+          <item><title>Only an image</title>
+          <enclosure type="image/png" url="https://example.org/cover.png"/></item>
+          </channel></rss>""")
+        self.assertEqual(["https://cdn.example.org/trailer.mp3", "https://example.org/live",
+                          "https://example.org/clip.mp4"], [i["url"] for i in snapshot.entries])
+
+    def test_atom_body_can_supply_a_plain_text_excerpt(self):
+        snapshot = self.fetch(b"""<feed xmlns="http://www.w3.org/2005/Atom"><title>Releases</title>
+          <entry><title>Version 1</title><link href="https://example.org/release"/>
+          <content type="html">&lt;p&gt;First &lt;b&gt;stable&lt;/b&gt; build.&lt;/p&gt;</content>
+          </entry></feed>""")
+        self.assertEqual("First stable build.", snapshot.entries[0]["summary"])
+
     def test_plain_feed_extracts_credit_and_classifies_sport(self):
         rss = b"""<rss version="2.0"><channel><title>News</title>
         <item><title>World news</title><link>https://example.com/world</link>
@@ -90,7 +131,8 @@ class FetchTests(unittest.TestCase):
         raw = b"""<rss version="2.0"><channel><title>News</title>
         <item><title>Security Council meets on Sudan ceasefire</title>
         <link>https://example.com/world</link><author>Reuters</author></item>
-        <item><title>Local bakery opens</title><link>https://example.com/local</link></item>
+        <item><title>Local bakery opens</title><link>https://example.com/local</link>
+        <description>Also today: Russia and Ukraine negotiate a ceasefire</description></item>
         <item><title>Football match</title><link>https://example.com/sport/1</link></item>
         </channel></rss>"""
         entries = self.fetch(raw).entries

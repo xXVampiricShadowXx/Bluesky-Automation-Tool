@@ -8,6 +8,8 @@
 instance
 logs
 tests
+dist
+tools
 **/__pycache__
 *.py[cod]
 *.ps1

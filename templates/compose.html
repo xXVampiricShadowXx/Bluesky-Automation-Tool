@@ -1,0 +1,86 @@
+<div class="columns">
+  <section class="panel">
+    <h2>{{ icon('compose') }} {{ 'Edit draft' if draft_id else 'New post' }}</h2>
+    <form class="form" method="post" action="{{ url_for('save_post') }}" id="composer">
+      {{ csrf() }}
+      {% if draft_id %}
+        <input type="hidden" name="draft_id" value="{{ draft_id }}">
+      {% else %}
+        <input type="hidden" name="submission_key" value="{{ submission_key }}">
+      {% endif %}
+      <label class="compose-field">
+        <span class="sr-only">Post text</span>
+        <textarea name="text" placeholder="What’s happening?" maxlength="3000" rows="7" required>{{ compose_text or '' }}</textarea>
+      </label>
+      <div class="row spread hint">
+        <span>Links and hashtags are clickable.</span>
+        <output id="char-count" aria-live="polite"></output>
+      </div>
+      <label>Schedule for <span class="optional" id="time-zone">UTC</span>
+        <input type="datetime-local" name="when" value="{{ compose_when or '' }}">
+      </label>
+      <input type="hidden" name="offset_minutes" value="0">
+      <div class="actions">
+        <button type="submit" class="button" name="intent" value="draft">Save draft</button>
+        <button type="submit" class="button" name="intent" value="now" {% if not bluesky_configured %}disabled{% endif %}>{{ icon('send', 15) }} Post now</button>
+        <button type="submit" class="button primary" name="intent" value="schedule" {% if not bluesky_configured %}disabled{% endif %}>{{ icon('clock', 16) }} Schedule</button>
+      </div>
+      {% if not bluesky_configured %}
+        <p class="hint"><a href="{{ url_for('index', view='settings') }}">Connect your account</a> to publish now or schedule. Drafts stay on this device.</p>
+      {% else %}
+        <p class="hint">Scheduled posts run independently of your feeds. If the app is offline, it sends overdue posts when it starts again.</p>
+      {% endif %}
+    </form>
+  </section>
+  <aside class="panel preview-panel" id="composer-preview" hidden>
+    <h2>Post preview</h2>
+    <div class="post-preview">
+      {{ preview_byline() }}
+      <p class="post-text muted" id="draft-preview">Start typing to preview your post.</p>
+    </div>
+    <p class="hint">Your public profile supplies the name and avatar on Bluesky.</p>
+  </aside>
+</div>
+<section class="panel">
+  <div class="row spread">
+    <h2>{{ icon('clock') }} Queue and drafts</h2>
+    <a class="button small-button" href="{{ url_for('index', view='compose') }}">{{ icon('refresh', 14) }} Refresh</a>
+  </div>
+  {% for post in pending %}
+    <div class="entry row spread">
+      <div class="flex">
+        <div class="row">
+          <span class="pill {{ 'live' if post.status != 'draft' }}">{{ post.status | capitalize }}</span>
+          {% if post.scheduled_at %}{{ timestamp(post.scheduled_at) }}{% endif %}
+        </div>
+        <p class="post-text">{{ post.text }}</p>
+        {% if post.last_error %}<p class="error">{{ post.last_error }} Next attempt {{ timestamp(post.next_attempt_at) }}</p>{% endif %}
+      </div>
+      <div class="actions">
+        {% if post.status == 'draft' %}
+          <a class="button small-button" href="{{ url_for('index', view='compose', draft=post.id) }}">Edit draft</a>
+          {{ action(url_for('delete_draft', post_id=post.id), 'Delete draft', 'danger small-button', 'trash', 'Delete this draft?', icon_only=true) }}
+        {% elif post.status == 'scheduled' %}
+          {{ action(url_for('cancel_post', post_id=post.id), 'Move to drafts', 'small-button', 'back') }}
+        {% endif %}
+      </div>
+    </div>
+  {% else %}
+    <p class="quiet">No drafts or scheduled posts yet.</p>
+  {% endfor %}
+</section>
+{% if history %}
+  <section class="panel">
+    <h2>{{ icon('send') }} Recent original posts</h2>
+    {% for post in history %}
+      <div class="entry">
+        <div class="row spread">
+          {{ timestamp(post.scheduled_at) }}
+          {{ post_link(post.bsky_uri) }}
+        </div>
+        <p class="post-text">{{ post.text }}</p>
+        {% if post.last_error %}<p class="error">{{ post.last_error }}</p>{% endif %}
+      </div>
+    {% endfor %}
+  </section>
+{% endif %}

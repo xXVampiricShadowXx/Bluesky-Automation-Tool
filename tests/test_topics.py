@@ -12,6 +12,50 @@ class GeopoliticsFilterTests(unittest.TestCase):
         ok, score, reason = topics.assess(headline, summary, tags, url)
         self.assertFalse(ok, f"{headline!r} accepted ({score}: {reason})")
 
+    def test_background_cannot_qualify_unrelated_headlines(self):
+        for title in (
+            "GTA VI sweeps the board at Game Awards 2026 with eight wins",
+            "Price of supermarket Christmas dinner slashed to £1",
+            "Huge medieval church unearthed in Sudan after centuries",
+            "William the Conqueror’s thigh bone to be unearthed for his 1,000th birthday",
+            "Children take centre stage as UNICEF turns 80",
+            "First Nations leaders want action on racism",
+            "UK economy stalled in October as consumers faced higher energy costs",
+        ):
+            with self.subTest(title=title):
+                self.assertRejected(title, "Read more: Russia and Ukraine agree to ceasefire")
+
+    def test_incidental_or_ambiguous_conflict_language(self):
+        for title in (
+            "Oil prices drop amid hopes of de-escalation in Iran war",
+            "Supermarket price war breaks out in France",
+            "Drones, darts, elephants: Tiger evades capture in India",
+            "Airport workers strike in France",
+            "New film about the war in Ukraine wins awards",
+            "Frontline nurses in Canada demand better pay",
+            "Contract negotiations resume in Germany",
+            "French police find occupied car",
+        ):
+            with self.subTest(title=title):
+                self.assertRejected(title)
+
+    def test_current_international_headlines_still_pass(self):
+        for title in (
+            "Ukraine and Russia signal support for holiday ceasefires",
+            "Security Council LIVE: Syria’s fragile progress",
+            "HRW urges probe into alleged war crimes in Tigray",
+            "Ukraine: WHO delivers trauma kits amid spike in casualties",
+            "Russian AI drone attacks put civilians at risk",
+            "Israel's future under its new prime minister",
+            "French PM faces confidence vote",
+            "Car bomb in central Kyiv kills 4, including a senior Ukrainian military commander",
+            "India-Bangladesh water treaty set to expire with no deal in sight",
+            "Eisenkot under pressure after forming coalition government",
+            "Cubans' mental health at breaking point as US blockade bites",
+        ):
+            with self.subTest(title=title):
+                self.assertAccepted(title)
+
     def test_accepts_geopolitical_stories(self):
         self.assertAccepted("Putin warns Russia will use 'all weapons' if Kaliningrad threatened")
         self.assertAccepted("Russia unleashes heavy attack on Ukrainian energy grid")

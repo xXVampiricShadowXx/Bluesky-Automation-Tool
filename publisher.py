@@ -1,5 +1,4 @@
-"""Bluesky posting: article-preview embeds (falling back to the source logo), plus
-login/session handling."""
+"""Bluesky account, custom feeds, original posts and optional link previews."""
 
 from __future__ import annotations
 
@@ -12,19 +11,21 @@ import urllib.request
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin
 
 from atproto import Client, client_utils, models
 from atproto_client.exceptions import BadRequestError, LoginRequiredError, UnauthorizedError
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from automation import NEWS_TEMPLATE
+from config import USER_AGENT
 from feeds import canonical_story_key
 from netsafe import _connect_public_socket, _public_url_opener, _validate_public_http_url
+from post_text import attribution_line, feed_text, original_text
 
 # Error names Bluesky uses when it is telling us the login itself is no good.
 _SESSION_ERROR_NAMES = {"ExpiredToken", "InvalidToken", "AuthenticationRequired"}
 
-USER_AGENT = "BskyNewsFeedBot/0.1 (+local RSS reader)"
 ARTICLE_FETCH_TIMEOUT = 10
 MAX_HTML_BYTES = 1_500_000
 MAX_THUMB_DOWNLOAD_BYTES = 8_000_000
@@ -32,25 +33,6 @@ MAX_THUMB_PIXELS = 20_000_000
 BLUESKY_IMAGE_CAP = 1_900_000  # keep just under Bluesky's current 2 MB image cap
 _TID_ALPHABET = "234567abcdefghijklmnopqrstuvwxyz"
 _TID_PATTERN = re.compile(r"^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$")
-
-
-def _link_display_text(article_url: str) -> str:
-    """Just the domain, e.g. "bbc.co.uk" - shown in the post text and clicked through
-    to the real article. Long URLs (DW's especially) could otherwise burn 200+
-    characters of the 300-character post limit on their own.
-    """
-    host = (urlsplit(article_url).hostname or "").lower()
-    if host.startswith("www."):
-        host = host[4:]
-    return host or article_url  # fall back to the full url if it somehow has no host
-
-
-def attribution_line(source_name: str, credit: str | None = None) -> str:
-    source_name = source_name.strip()
-    credit = (credit or "").strip()
-    if credit and credit.casefold() != source_name.casefold():
-        return f"Source: {source_name}, with {credit}"
-    return f"Source: {source_name}"
 
 
 def _record_key(article_url: str, first_seen_at: str | None = None) -> str:
@@ -224,6 +206,17 @@ def _compress_for_bluesky(raw: bytes) -> bytes | None:
     return output.getvalue()
 
 
+def _has_link(facets, article_url: str) -> bool:
+    """Handle both raw record JSON and typed SDK models during retry recovery."""
+    for facet in facets or []:
+        features = facet.get("features") if isinstance(facet, dict) else facet.features
+        for feature in features or []:
+            url = feature.get("uri") if isinstance(feature, dict) else getattr(feature, "uri", None)
+            if url and canonical_story_key(url) == canonical_story_key(article_url):
+                return True
+    return False
+
+
 def _is_session_error(exc: Exception) -> bool:
     """True when Bluesky is rejecting our login/session, as opposed to a network
     blip, a rate limit, or a problem with one particular post. Only in that case is
@@ -237,9 +230,11 @@ def _is_session_error(exc: Exception) -> bool:
 
 
 class BlueskyPublisher:
-    def __init__(self) -> None:
-        self.handle = os.getenv("BLUESKY_HANDLE", "oninews.bsky.social").strip()
-        self.app_password = os.getenv("BLUESKY_APP_PASSWORD", "").strip()
+    def __init__(self, handle: str | None = None, app_password: str | None = None) -> None:
+        self.handle = (os.getenv("BLUESKY_HANDLE", "") if handle is None else handle).strip().removeprefix("@")
+        self.app_password = (
+            os.getenv("BLUESKY_APP_PASSWORD", "") if app_password is None else app_password
+        ).strip()
         self._client: Client | None = None
         self._appview_client: Client | None = None
         self._lock = threading.Lock()
@@ -248,15 +243,28 @@ class BlueskyPublisher:
     def configured(self) -> bool:
         return bool(self.handle and self.app_password)
 
+    def use_verified_account(self, account: BlueskyPublisher) -> None:
+        """Share the verified first login with the dashboard and worker."""
+        with self._lock:
+            self.handle = account.handle
+            self.app_password = account.app_password
+            self._client = account._client
+
     def _get_client(self) -> Client:
         if not self.configured:
             raise RuntimeError(
-                "Bluesky is not configured. Add a Bluesky app password to the local .env file."
+                "Connect your Bluesky handle and app password in Account settings first."
             )
         with self._lock:
             if self._client is None:
                 client = Client()
-                client.login(self.handle, self.app_password)
+                try:
+                    client.login(self.handle, self.app_password)
+                except Exception:
+                    # Never include login payloads, SDK responses or headers in logs/flash.
+                    raise RuntimeError(
+                        "Could not sign in to Bluesky. Check your handle, app password and connection."
+                    ) from None
                 self._client = client
             return self._client
 
@@ -272,28 +280,38 @@ class BlueskyPublisher:
             client.com.atproto.server.get_session()
         except Exception:
             self._forget_client()
-            raise
+            raise RuntimeError("Could not verify the Bluesky session. Check your connection.") from None
         return self.handle
 
-    def check_repost_account(self, expected_did: str) -> str:
+    def account_did(self) -> str:
         client = self._get_client()
         did = getattr(getattr(client, "me", None), "did", None)
         if not did:
             raise RuntimeError("Bluesky did not return the authenticated account DID.")
+        return did
+
+    def check_repost_account(self, expected_did: str) -> str:
+        did = self.account_did()
         if expected_did and did != expected_did:
             raise RuntimeError(
                 f"Reposting is restricted to {expected_did}; the configured login is {did}."
             )
         return did
 
+    def _public_client(self) -> Client:
+        with self._lock:
+            if self._appview_client is None:
+                self._appview_client = Client("https://public.api.bsky.app")
+            return self._appview_client
+
+    def resolve_handle(self, handle: str) -> str:
+        return self._public_client().resolve_handle(handle).did
+
     def get_feed(
         self, feed_uri: str, cursor: str | None = None
     ) -> models.AppBskyFeedGetFeed.Response:
         """Read the public custom feed from Bluesky's public AppView."""
-        with self._lock:
-            if self._appview_client is None:
-                self._appview_client = Client("https://public.api.bsky.app")
-            client = self._appview_client
+        client = self._public_client()
         params = models.AppBskyFeedGetFeed.Params(feed=feed_uri, limit=100, cursor=cursor)
         return client.app.bsky.feed.get_feed(params)
 
@@ -334,20 +352,33 @@ class BlueskyPublisher:
         logo_alt: str,
         credit: str | None = None,
         first_seen_at: str | None = None,
+        template: str = NEWS_TEMPLATE,
+        summary: str = "",
+        card: str = "preview",
+        language: str = "en",
     ) -> str:
-        lead = f"{headline}\n\n({attribution_line(source_name, credit)})\n\n"
-        link_text = _link_display_text(article_url)
-        if len(lead) + len(link_text) > 300:
-            raise ValueError(
-                "The full headline, source line, and link exceed Bluesky's post-length limit. "
-                "This story was left unposted rather than shortening the headline."
-            )
-        builder = client_utils.TextBuilder().text(lead).link(link_text, article_url)
+        builder = feed_text(
+            headline, source_name, article_url, credit, template=template, summary=summary
+        )
+        embed = None
+        if card != "link":
+            embed = self._link_card(headline, source_name, article_url, logo_path, card)
+        return self._create_post(
+            builder, _record_key(article_url, first_seen_at), language,
+            embed=embed, article_url=article_url,
+        )
+
+    def _link_card(
+        self, headline: str, source_name: str, article_url: str,
+        logo_path: Path | None, card: str,
+    ) -> models.AppBskyEmbedExternal.Main:
 
         # Try the article's own preview image first; fall back to the source's logo;
         # fall back again to a text-only card if even that isn't available. Nothing
         # in this chain raises - a broken article page should degrade, not block posting.
-        og_title, og_description, article_thumb_raw = _fetch_article_preview(article_url)
+        og_title, og_description, article_thumb_raw = (
+            _fetch_article_preview(article_url) if card == "preview" else (None, None, None)
+        )
 
         thumb_bytes = _compress_for_bluesky(article_thumb_raw) if article_thumb_raw else None
         if thumb_bytes is None and logo_path and logo_path.is_file():
@@ -359,15 +390,6 @@ class BlueskyPublisher:
         embed_title = (og_title or headline).strip()[:300] or headline[:300]
         embed_description = (og_description or f"via {source_name}").strip()[:1000]
 
-        client = self._get_client()
-        now = (
-            client.get_current_time_iso()
-            if hasattr(client, "get_current_time_iso")
-            else datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace(
-                "+00:00", "Z"
-            )
-        )
-        repo = getattr(getattr(client, "me", None), "did", self.handle)
         external = models.AppBskyEmbedExternal.External(
             uri=article_url,
             title=embed_title,
@@ -375,24 +397,49 @@ class BlueskyPublisher:
         )
         try:
             if thumb_bytes is not None:
-                upload = client.upload_blob(thumb_bytes)
+                upload = self._get_client().upload_blob(thumb_bytes)
                 external.thumb = upload.blob
         except Exception as exc:
             if _is_session_error(exc):
                 self._forget_client()
             raise
-        embed = models.AppBskyEmbedExternal.Main(external=external)
+        return models.AppBskyEmbedExternal.Main(external=external)
+
+    def post_original(
+        self, *, text: str, post_id: int, scheduled_at: str, expected_did: str, language: str,
+    ) -> str:
+        return self._create_post(
+            original_text(text), _record_key(f"original:{post_id}", scheduled_at),
+            language, expected_did=expected_did,
+        )
+
+    def _create_post(
+        self, builder: client_utils.TextBuilder, record_key: str, language: str,
+        *, embed: models.AppBskyEmbedExternal.Main | None = None,
+        article_url: str | None = None, expected_did: str | None = None,
+    ) -> str:
+        client = self._get_client()
+        repo = getattr(getattr(client, "me", None), "did", self.handle)
+        if expected_did is not None and (not expected_did or repo != expected_did):
+            raise ValueError("This post was scheduled for a different Bluesky account.")
+        now = (
+            client.get_current_time_iso()
+            if hasattr(client, "get_current_time_iso")
+            else datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace(
+                "+00:00", "Z"
+            )
+        )
         record = models.AppBskyFeedPost.Record(
             text=builder.build_text(),
             created_at=now,
             facets=builder.build_facets(),
             embed=embed,
-            langs=["en"],
+            langs=[language] if language else None,
         )
         data = models.ComAtprotoRepoCreateRecord.Data(
             repo=repo,
             collection="app.bsky.feed.post",
-            rkey=_record_key(article_url, first_seen_at),
+            rkey=record_key,
             record=record,
         )
         try:
@@ -422,6 +469,15 @@ class BlueskyPublisher:
             record_embed = (
                 value.get("embed") if isinstance(value, dict) else getattr(value, "embed", None)
             )
+            if embed is None:
+                text = value.get("text") if isinstance(value, dict) else getattr(value, "text", None)
+                if record_embed or text != record.text:
+                    raise RuntimeError("Existing Bluesky record uses different content.") from exc
+                if article_url:
+                    facets = value.get("facets") if isinstance(value, dict) else getattr(value, "facets", None)
+                    if not _has_link(facets, article_url):
+                        raise RuntimeError("Existing Bluesky record uses a different article URL.") from exc
+                return str(existing.uri)
             existing_external = (
                 record_embed.get("external")
                 if isinstance(record_embed, dict)

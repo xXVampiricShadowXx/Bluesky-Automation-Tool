@@ -21,26 +21,24 @@ if ! .venv/bin/python -c 'import sys; raise SystemExit(sys.version_info < (3, 11
 fi
 if [ ! -f .env ]; then
     cp .env.example .env
-    echo "Created .env from .env.example - add your Bluesky handle and app password, then run this again."
-    exit 0
+    echo "Created .env. Connect your account from the dashboard when you are ready."
 fi
 .venv/bin/python -m pip install --quiet -r requirements.txt
 
 mkdir -p logs
-port="$(grep -E '^APP_PORT=' .env | cut -d= -f2 | tr -d '[:space:]')"
-echo "Dashboard: http://127.0.0.1:${port:-5000}   (Ctrl+C to stop)"
+echo "Open the dashboard address printed below. Press Ctrl+C to stop."
 
 delay=5
 while true; do
     started=$(date +%s)
     set +e
-    .venv/bin/python -u app.py 2>&1 | tee -a "logs/bot-$(date +%F).log"
+    .venv/bin/python -X utf8 -u app.py 2>&1 | tee -a "logs/bot-$(date +%F).log"
     code=${PIPESTATUS[0]}
     set -e
     case "$code" in
         10) echo "Another copy of the bot is already running."; exit 0 ;;
         2) echo "Settings problem (see above). Fix .env and start again."; exit 2 ;;
-        130|143) exit 0 ;;
+        0|130|143) exit 0 ;;
     esac
     if [ $(( $(date +%s) - started )) -ge 600 ]; then delay=5; fi
     echo "Bot exited (code $code). Restarting in ${delay}s..."

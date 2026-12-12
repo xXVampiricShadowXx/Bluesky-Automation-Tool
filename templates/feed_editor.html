@@ -1,0 +1,64 @@
+<div class="columns">
+  <section class="panel">
+    <div class="row spread"><h2>{{ edit.source_name }}</h2>{{ status(edit.enabled, 'Monitoring') }}</div>
+    <a class="url" href="{{ edit.url }}" target="_blank" rel="noopener noreferrer">{{ edit.url }}</a>
+    <form class="form" id="feed-editor" method="post" action="{{ url_for('edit_feed', feed_id=edit.id) }}">
+      {{ csrf() }}
+      <label id="template-picker" hidden>Starting format
+        <select id="template-list">
+          <option value="">Custom</option>
+          {% for label, value in templates.items() %}
+            <option value="{{ value }}" {% if options.template == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Post template
+        <textarea name="template" rows="6" required maxlength="300" spellcheck="false">{{ options.template }}</textarea>
+      </label>
+      <p class="hint">Use <code>{title}</code>, <code>{source}</code> and <code>{link}</code> once each. Add <code>{summary}</code> for an excerpt that fits the space left. The source includes any recognized wire credit.</p>
+      <label>Link preview
+        <select name="card">
+          {% for key, title in [('preview', 'Page image, then source logo'), ('logo', 'Source logo only'), ('link', 'Clickable link only')] %}
+            <option value="{{ key }}" {% if options.card == key %}selected{% endif %}>{{ title }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <h3>{{ icon('filter', 17) }} Filters</h3>
+      {{ filters(options.filters, 'the item title') }}
+      <label>Similar titles
+        <select name="similar">
+          <option value="default" {% if options.similar == 'default' %}selected{% endif %}>Use default · {{ 'Skip' if match_titles else 'Allow' }}</option>
+          <option value="off" {% if options.similar == 'off' %}selected{% endif %}>Allow different links with similar titles</option>
+          <option value="on" {% if options.similar == 'on' %}selected{% endif %}>Skip similar titles from the last 18 hours</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button type="submit" name="intent" value="preview" class="button" id="preview-button">Preview changes</button>
+        <button type="submit" name="intent" value="save" class="button primary">Save settings</button>
+      </div>
+    </form>
+  </section>
+  <aside class="stack sticky">
+    <section class="panel preview-panel" aria-live="polite">
+      <div class="row spread"><h2>Post preview</h2><span id="preview-count" class="hint">{{ (preview.count ~ ' / 300') if preview.count }}</span></div>
+      <div class="post-preview">
+        {{ preview_byline() }}
+        <p id="preview-text" class="post-text">{{ preview.text or preview.title }}</p>
+        <div id="preview-card" class="link-card" {% if preview.card == 'link' or not preview.url %}hidden{% endif %}>
+          {% if edit.logo_filename %}<img id="preview-logo" {% if preview.card != 'logo' %}hidden{% endif %} src="{{ url_for('logo_file', filename=edit.logo_filename) }}" alt="{{ edit.logo_alt }}">{% endif %}
+          <div><strong>{{ preview.title }}</strong><a class="url" href="{{ preview.url }}" target="_blank" rel="noopener noreferrer">{{ preview.url }}</a></div>
+        </div>
+      </div>
+      <p class="error" id="preview-error" {% if not preview.error %}hidden{% endif %}>{{ preview.error }}</p>
+      <p class="hint" id="preview-reason">{{ 'Filtered · ' ~ preview.reason if preview.reason else 'Passes the topic and keyword filters.' if not preview.error else '' }}</p>
+      <p class="hint">Sample only. The final card depends on the page metadata. The title and credit are never shortened.</p>
+    </section>
+    <section class="panel">
+      <h2>{{ 'Monitoring' if edit.enabled else 'Ready to monitor?' }}</h2>
+      <p>{{ 'Saved changes apply to new items.' if edit.enabled else 'Save your changes before enabling. Existing items will be skipped.' }}</p>
+      {% if unsaved %}<p class="hint">Your changes have not been saved yet.</p>{% endif %}
+      {% if not autopost_enabled %}<p class="hint">Feed posting is paused. Turn it on from RSS &amp; Atom to publish new matches.</p>{% endif %}
+      {{ action(url_for('toggle_feed', feed_id=edit.id), 'Pause feed' if edit.enabled else 'Enable feed', 'danger' if edit.enabled else '', 'pause' if edit.enabled else 'start', enabled=not edit.enabled, disabled=unsaved and not edit.enabled) }}
+    </section>
+  </aside>
+</div>

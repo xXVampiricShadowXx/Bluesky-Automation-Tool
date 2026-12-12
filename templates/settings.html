@@ -1,0 +1,51 @@
+{{ account() }}
+<div class="columns">
+  <section class="panel">
+    <h2>{{ icon("settings") }} Publishing defaults</h2>
+    <form method="post" action="{{ url_for('save_defaults') }}" class="form">
+      {{ csrf() }}
+      <label class="check">
+        <input type="checkbox" name="geopolitics_only" value="1" {% if geopolitics_only %}checked{% endif %}>
+        <span>Use the geopolitics filter
+          <small>Check RSS titles and custom-feed posts for geopolitical coverage. Each feed can override this choice.</small>
+        </span>
+      </label>
+      <label class="check">
+        <input type="checkbox" name="match_titles" value="1" {% if match_titles %}checked{% endif %}>
+        <span>Skip similar titles
+          <small>Compare RSS and Atom titles across feeds over the last 18 hours. Duplicate links are always skipped.</small>
+        </span>
+      </label>
+      <label>Format for new feeds
+        <select name="default_template">
+          {% for label, value in templates.items() %}
+            <option value="{{ value }}" {% if default_template == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Post language <span class="optional">Optional</span>
+        <input type="text" maxlength="30" name="language" value="{{ post_language }}" placeholder="e.g. en, es, pt-BR">
+      </label>
+      <p class="hint">Leave blank for multilingual accounts. This tag applies to new original and feed posts.</p>
+      <div class="actions"><button class="button primary" type="submit">Save defaults</button></div>
+    </form>
+  </section>
+  <aside class="stack">
+    <section class="panel">
+      <h2>{{ icon('filter') }} How defaults work</h2>
+      <p>Topic and title filters apply to new items in feeds set to “Use default”. They never affect original posts.</p>
+      <p>The news format keeps the full headline, source and wire credit, followed by the linked domain.</p>
+      <p>Changing the default format leaves connected feeds and queued posts as they are.</p>
+    </section>
+    <section class="panel">
+      <h2>{{ icon('monitor') }} Local settings</h2>
+      <form method="post" action="{{ url_for('save_name') }}" class="form">
+        {{ csrf() }}
+        <label>Dashboard name<input name="name" value="{{ dashboard_name }}" placeholder="{{ default_name }}" maxlength="40"></label>
+        <p class="hint">Leave blank to use <code>BOT_NAME</code> from your environment. Your public Bluesky profile stays the same.</p>
+        <div class="actions"><button class="button" type="submit">Save name</button></div>
+      </form>
+      <p>Back up your data folder to keep drafts, feeds, logos and delivery history.</p>
+    </section>
+  </aside>
+</div>

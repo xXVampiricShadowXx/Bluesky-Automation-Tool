@@ -28,12 +28,13 @@ while ($true) {
 
     # Python logs routine output to stderr; don't let PowerShell treat that as fatal.
     $ErrorActionPreference = 'Continue'
-    & $pythonExe -u app.py 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $logFile -Append
+    & $pythonExe -X utf8 -u app.py 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $logFile -Append
     $exitCode = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
 
     "===== Session ended $(Get-Date -Format 's') (exit code $exitCode) =====" | Out-File -FilePath $logFile -Append
 
+    if ($exitCode -eq 0) { break }
     if ($exitCode -eq $alreadyRunningExitCode) {
         Write-Host 'Another copy of the bot is already running; not starting a second one.' -ForegroundColor Yellow
         break

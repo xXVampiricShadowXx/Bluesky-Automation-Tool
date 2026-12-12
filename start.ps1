@@ -5,7 +5,7 @@ $pythonExe = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $pythonExe)) {
     $pyLauncher = Get-Command 'py' -ErrorAction SilentlyContinue
     if ($pyLauncher) {
-        & py -3.11 -m venv .venv
+        & py -3 -m venv .venv
     } else {
         & python -m venv .venv
     }
@@ -21,7 +21,7 @@ if ($LASTEXITCODE -ne 0) {
 
 if (-not (Test-Path -LiteralPath '.env')) {
     Copy-Item -LiteralPath '.env.example' -Destination '.env'
-    Write-Host 'Created .env from .env.example.' -ForegroundColor Cyan
+    Write-Host 'Created .env. Connect your account from the dashboard when you are ready.' -ForegroundColor Cyan
 }
 
 & $pythonExe -m pip install -r requirements.txt
@@ -30,9 +30,9 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host ''
-Write-Host 'Dashboard: http://127.0.0.1:5000   Health: http://127.0.0.1:5000/health' -ForegroundColor Green
+Write-Host 'Open the dashboard address printed below. You can save drafts without connecting an account.' -ForegroundColor Green
 Write-Host 'Keep this PowerShell window open (or run install_autostart.ps1 to run it in the background at sign-in).' -ForegroundColor DarkGray
-Write-Host 'The bot restarts itself automatically if it stops. Logs are in the logs folder.' -ForegroundColor DarkGray
+Write-Host 'The launcher restarts the app after unexpected exits. Logs are in the logs folder.' -ForegroundColor DarkGray
 Write-Host ''
 
 & (Join-Path $PSScriptRoot 'run_bot.ps1')

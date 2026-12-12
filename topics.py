@@ -40,7 +40,7 @@ _ORG_NAMES = [
 ]
 
 _LEADERS = r"""
-Putin Trump Xi Zelensky Zelenskyy Netanyahu Modi Erdogan Erdo?an Macron Starmer Merz
+Eisenkot Putin Trump Xi Zelensky Zelenskyy Netanyahu Modi Erdogan Erdo?an Macron Starmer Merz
 Khamenei Pezeshkian Lukashenko Orb?n Orban Meloni Carney Albanese Lula Milei Ramaphosa
 Guterres Rubio Lavrov Assad Sharaa Lecornu Hasina
 """.split()
@@ -50,7 +50,7 @@ _PLACES = r"""
 Afghanistan Afghan Albania Algeria Angola Argentina Armenia Australia Australian Austria
 Azerbaijan Bahrain Bangladesh Bangladeshi Belarus Belgium Bolivia Bosnia Brazil Brazilian Britain British
 Bulgaria Myanmar Burma Cambodia Cameroon Canada Canadian Chad Chile China Chinese
-Colombia Congo Croatia Cuba Cuban Cyprus Czech Denmark Danish Djibouti Ecuador Egypt Egyptian Europe European
+Colombia Congo Croatia Cuba Cuban Cubans Cyprus Czech Denmark Danish Djibouti Ecuador Egypt Egyptian Europe European
 Eritrea Estonia Ethiopia Ethiopian Finland France French Gabon Gaza Gazan Georgia Germany German
 Ghana Greece Greek Greenland Guatemala Guinea Haiti Haitian Honduras Hungary Hungarian India Indian
 Indonesia Iran Iranian Iraq Iraqi Ireland Irish Israel Israeli Israelis Italy Italian Japan Japanese
@@ -73,7 +73,7 @@ _PLACE_PHRASES = [
     "united states", "united kingdom", "north korea", "north korean", "south korea",
     "south korean", "south africa", "south sudan", "new zealand", "west bank", "middle east",
     "latin america", "south china sea", "red sea", "black sea", "hong kong", "sri lanka",
-    "ivory coast", "burkina faso", "kim jong un", "wang yi", "central african republic", "democratic republic of congo", "saudi arabia",
+    "ivory coast", "burkina faso", "kim jong un", "wang yi", "central africa", "central african republic", "democratic republic of congo", "saudi arabia",
     "el salvador", "costa rica", "dominican republic", "strait of hormuz", "taiwan strait", "gulf of aden",
 ]
 
@@ -117,20 +117,40 @@ _NOT_MILITARY_RE = re.compile(r"\bhome[- ]invasions?\b|\bpest invasions?\b", re.
 
 # Keep phrases intact: never put multi-word entries in a whitespace-split block.
 _WAR_CORE_RE = _word_pattern([
-    "war", "wars", "warfare", "ceasefire", "cease-fire", "truce", "armistice",
-    "invasion", "invade", "invaded", "invades", "occupation", "occupied",
-    "annexation", "annexed", "bombardment", "shelling", "frontline", "coup",
-    "coups", "junta", "juntas", "insurgency", "armed conflict", "front line",
+    "war", "wars", "warfare", "ceasefire", "ceasefires", "cease-fire", "truce", "armistice",
+    "invasion", "invade", "invaded", "invades", "military occupation",
+    "annexation", "annexed", "bombardment", "shelling", "coup",
+    "coups", "junta", "juntas", "insurgency", "armed conflict", "airstrikes", "airstrike", "war crimes",
+])
+_NON_CONFLICT_RE = re.compile(
+    r"\b(?:price|prices|bidding|ratings|streaming|culture|turf|console|star|shopping|discount|supermarket) wars?\b"
+    r"|\bwar (?:of words|on (?:waste|drugs|crime|obesity|neoliberalism))\b"
+    r"|\b(?:industrial|train|rail|airport|airline|pilot|staff|union|labor|labour|workers?[’']?) strikes?\b"
+    r"|\b(?:heart|panic|shark|dog) attacks?\b", re.I,
+)
+_FEATURE_RE = _word_pattern([
+    "box office", "game awards", "video game", "video games", "documentary", "movie",
+    "film", "novel", "concert", "album", "memorial", "archaeologists", "medieval",
+    "unearthed", "birthday", "supermarket", "shopping", "recipe", "fashion",
+])
+_MARKET_LEAD_RE = re.compile(
+    r"^(?:global |world )?(?:(?:oil|gas|gold|crude|energy|petrol|fuel) prices?|"
+    r"stocks?|shares?|markets?|wall street|oil|brent crude)\b", re.I,
+)
+_CONFLICT_CONTEXT_RE = _word_pattern([
+    "fighting", "military", "troops", "soldiers", "battle", "forces", "rebels",
+    "militants", "army", "bombing", "drone attacks", "drone strikes", "drone attack", "drone strike", "missile attack",
+    "missile strike", "ballistic missile", "cruise missile",
+    "shelling", "air strike", "air strikes", "civilians", "killed", "kill", "kills",
 ])
 _ATTACK_RE = _word_pattern([
     "attack", "attacks", "attacked", "airstrike", "airstrikes", "strike", "strikes",
-    "struck", "missile", "missiles", "drone", "drones", "shelling", "targeted",
-    "targeting", "bomb threat", "bomb threats",
+    "struck", "car bomb", "bombing", "missile", "missiles", "shelling", "targeted",
+    "targeting", "bomb threat", "bomb threats", "drone attacks", "drone strikes",
 ])
 _THREAT_RE = _word_pattern("threat threats threaten threatens threatened threatening".split())
 _DIPLOMACY_CORE_RE = _word_pattern(
-    "diplomacy diplomatic diplomats diplomat treaty treaties accord accords negotiation "
-    "negotiations negotiators ceasefire truce armistice".split()
+    "diplomacy diplomatic diplomats diplomat treaty treaties ceasefire truce armistice".split()
 )
 _DIPLOMACY_PHRASE_RE = _word_pattern(
     ["peace talks", "peace deal", "diplomatic ties", "foreign policy", "foreign affairs",
@@ -148,7 +168,7 @@ _LEADERSHIP_CHANGE_RE = _word_pattern([
     "step down", "steps down", "stepped down", "stepping down",
     "ousted", "ousts", "ousting", "dismissed", "dismissal", "impeached",
     "impeachment", "replaced", "replacement", "appoint", "appoints",
-    "appointed", "appointment", "coalition", "coalitions", "coalition-building", "picked", "picks", "pick", "chosen", "chooses", "selected", "selects", "named", "names", "tapped", "taps", "mandated",
+    "elects", "elected", "appointed", "appointment", "coalition", "coalitions", "coalition-building", "picked", "picks", "pick", "chosen", "chooses", "selected", "selects", "named", "names", "tapped", "taps", "mandated",
 ])
 _GOVERNMENT_FORMATION_RE = _word_pattern([
     "form a government", "form government", "form a coalition", "form coalition",
@@ -270,7 +290,7 @@ _SUMMIT_ACTION_RE = _word_pattern(
     "announce announces announced announcing begin begins began beginning discussion discussions".split()
 )
 _STATE_ACTOR_RE = _word_pattern(
-    ["president", "presidents", "prime minister", "minister", "ministers", "trade ministers",
+    ["president", "presidents", "vice-president", "prime minister", "minister", "ministers", "trade ministers",
      "foreign leaders", "foreign minister", "foreign ministers", "world leaders",
      "heads of state", "government", "governments", "member states", "delegates", "countries"]
 )
@@ -338,17 +358,19 @@ def _distinct(pattern, text):
 
 
 def assess(headline: str, summary: str = "", tags=(), url: str = "") -> tuple[bool, int, str]:
-    """Classify from article text only; tags and URL are accepted for API compatibility."""
-    headline = _NOT_MILITARY_RE.sub(" ", headline)
-    summary = _NOT_MILITARY_RE.sub(" ", summary)
-    text = f"{headline}\n{summary}"
+    """Classify the visible headline. Keep other arguments for caller compatibility."""
+    # Feed descriptions often include unrelated links, recaps and background.
+    headline = _NOT_MILITARY_RE.sub(" ", headline.strip())
+    text = _NON_CONFLICT_RE.sub(" ", headline)
 
     strong = _distinct(_STRONG_RE, text) | _distinct(_ORG_RE, text) | _distinct(_ORG_NAME_RE, text)
     leaders = _distinct(_LEADER_RE, text)
-    places = _distinct(_PLACE_RE, text) | _distinct(_PLACE_PHRASE_RE, text)
+    # Recognize country pairs like India-Bangladesh without splitting every compound.
+    place_text = re.sub(r"(?<=[a-z])[-–](?=[A-Z])", " ", text)
+    places = _distinct(_PLACE_RE, place_text) | _distinct(_PLACE_PHRASE_RE, place_text)
     support = _distinct(_SUPPORT_RE, text)
 
-    # Headline hits count double: the headline is what a reader sees.
+    # Keep the original headline weighting for diagnostic scores.
     headline_strong = _distinct(_STRONG_RE, headline) | _distinct(_ORG_RE, headline) \
         | _distinct(_LEADER_RE, headline) | _distinct(_ORG_NAME_RE, headline)
 
@@ -359,18 +381,53 @@ def assess(headline: str, summary: str = "", tags=(), url: str = "") -> tuple[bo
         + min(len(support), 2)
     )
 
-    headline_places = _distinct(_PLACE_RE, headline) | _distinct(_PLACE_PHRASE_RE, headline)
     foreign_places = places - _DOMESTIC_PLACES
-    two_countries = len(headline_places) >= 2
-    conflict = bool(_WAR_CORE_RE.search(text)) or (
-        bool(_ATTACK_RE.search(text)) and (two_countries or bool(_ORG_RE.search(text))
-        or (bool(foreign_places) and bool(_SECURITY_TARGET_RE.search(text))))
+    two_countries = len(places) >= 2
+    international = bool(places or leaders or _ORG_RE.search(text) or _ORG_NAME_RE.search(text))
+    military_context = bool(_CONFLICT_CONTEXT_RE.search(text))
+    conflict = (
+        bool(_WAR_CORE_RE.search(text)) and (international or military_context)
+    ) or (
+        bool(re.search(r"\b(?:front ?line|occupied|occupation)\b", text, re.I))
+        and military_context
+    ) or (
+        bool(_ATTACK_RE.search(text)) and (
+            two_countries or bool(_ORG_RE.search(text))
+            or (bool(foreign_places) and (military_context or bool(_SECURITY_TARGET_RE.search(text))))
+        )
     ) or (
         bool(_THREAT_RE.search(text))
         and bool(_word_pattern(["weapons", "military", "nuclear", "missile"]).search(text))
         and bool(places | leaders)
     )
-    diplomacy = bool(_DIPLOMACY_CORE_RE.search(text) or _DIPLOMACY_PHRASE_RE.search(text))
+    diplomacy = bool(_DIPLOMACY_PHRASE_RE.search(text)) or (
+        bool(_DIPLOMACY_CORE_RE.search(text)) and (international or bool(_STATE_ACTOR_RE.search(text)))
+    ) or (
+        bool(re.search(r"\b(?:negotiations?|negotiators?|accords?)\b", text, re.I))
+        and bool(re.search(r"\b(?:trade|peace|nuclear|border|climate|bilateral)\b", text, re.I))
+    )
+    council_session = bool(foreign_places) and bool(
+        re.search(r"\bSecurity Council (?:LIVE|meets|votes|debates)\b", text)
+    )
+    international_justice = bool(re.search(
+        r"\b(?:war crimes?|genocide|international criminal court|ICC|ICJ)\b", text, re.I
+    )) and bool(re.search(
+        r"\b(?:probe|investigation|investigate|charges?|trial|warrants?|threats?|alleged|ruling)\b",
+        text, re.I,
+    ))
+    foreign_transition = bool(foreign_places or (leaders - {"trump", "albanese"})) and bool(re.search(
+        r"\b(?:new (?:prime minister|PM|government|coalition)|coalition government|"
+        r"takes? power|becomes? (?:[A-Z]\w+ )?(?:PM|prime minister)|"
+        r"(?:no[- ])?confidence (?:votes?|motions?))\b", text, re.I,
+    ))
+    interstate_cooperation = two_countries and bool(re.search(
+        r"\b(?:renewed cooperation|bilateral cooperation|security pact|defence pact|defense pact)\b",
+        text, re.I,
+    ))
+    international_assistance = bool(foreign_places) and bool(_ORG_RE.search(text)) and bool(
+        re.search(r"\b(?:aid|humanitarian|relief|trauma kits|military assistance|funding)\b", text, re.I)
+        or re.search(r"\bbudget\b.*\bsupport\b", text, re.I)
+    )
     sanctions = bool(_SANCTIONS_RE.search(text)) and (
         bool(foreign_places) or bool(re.search(r"\binternational sanctions\b", text, re.I))
     )
@@ -382,7 +439,7 @@ def assess(headline: str, summary: str = "", tags=(), url: str = "") -> tuple[bo
     )
     foreign_leadership_change = (
         bool(foreign_places)
-        and bool(_STATE_ACTOR_RE.search(text))
+        and bool(_STATE_ACTOR_RE.search(text) or leaders)
         and (bool(_LEADERSHIP_CHANGE_RE.search(text)) or bool(_GOVERNMENT_FORMATION_RE.search(text)))
     )
     foreign_legal_political = (
@@ -448,9 +505,9 @@ def assess(headline: str, summary: str = "", tags=(), url: str = "") -> tuple[bo
              or bool(re.search(r"\b(?:foreign|British|U\.S\.|European)\s+(?:military )?base\b", text, re.I)))
     )
     un_leadership = (
-        bool(_ORG_RE.search(text))
-        and bool(_word_pattern(["secretary-general"]).search(text))
-        and bool(_ELECTION_RE.search(text) or re.search(r"\bwho\b.{0,30}\bnext\b", text, re.I))
+        bool(re.search(r"\b(?:UN|United Nations)\b", text))
+        and bool(re.search(r"\bsecretary[- ]general\b", text, re.I))
+        and bool(_ELECTION_RE.search(text) or re.search(r"\b(?:new|next)\b", text, re.I))
     )
     state_espionage = bool(_STATE_SECURITY_RE.search(text)) and bool(
         foreign_places or leaders or _GOVERNMENT_INVESTIGATION_RE.search(text)
@@ -480,7 +537,8 @@ def assess(headline: str, summary: str = "", tags=(), url: str = "") -> tuple[bo
     )
 
     core = any((
-        conflict, diplomacy, sanctions, foreign_election, summit_negotiation,
+        conflict, diplomacy, council_session, sanctions, foreign_election, summit_negotiation,
+        international_justice, foreign_transition, international_assistance, interstate_cooperation,
         un_leadership, state_espionage, international_terrorism, cross_border_crisis,
         foreign_leadership_change, security_operation, international_health_crisis,
         international_trade, international_plot, foreign_legal_political, foreign_disaster,
@@ -519,7 +577,16 @@ def assess(headline: str, summary: str = "", tags=(), url: str = "") -> tuple[bo
 
     off_topic = _distinct(_OFF_TOPIC_RE, headline)
     signals = sorted(strong | leaders)[:4] or sorted(places | support)[:3]
-    if off_topic and not core:
+    # A war in the background does not make a market report or feature geopolitical.
+    if _MARKET_LEAD_RE.search(headline):
+        return False, score, "not geopolitical (market coverage)"
+    if _FEATURE_RE.search(headline) and not (sanctions or foreign_political_candidacy):
+        return False, score, "not geopolitical (feature or consumer coverage)"
+    if off_topic and not any((
+        sanctions, foreign_sports_diplomacy, foreign_political_candidacy,
+        diplomacy, summit_negotiation, international_plot, foreign_legal_political,
+        state_espionage, conflict and military_context,
+    )):
         return False, score, "off-topic: " + ", ".join(sorted(off_topic)[:3])
     if core:
         return True, score, "geopolitics: " + ", ".join(signals)
